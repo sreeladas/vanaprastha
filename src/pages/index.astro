@@ -12,6 +12,9 @@ const summaries = sorted.map((c) => ({
   blurb: c.body?.slice(0, 200) || '',
   heroImage: c.data.heroImage,
   heroFocus: c.data.heroFocus,
+  heroRotate: c.data.heroImage
+    ? c.data.items?.find((it) => it.filename === c.data.heroImage)?.rotate
+    : undefined,
 }));
 
 const imageBaseUrl = import.meta.env.PUBLIC_IMAGE_BASE_URL || '/images';

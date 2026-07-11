@@ -1,30 +1,42 @@
-import type { APIRoute } from 'astro';
-import { readCollection, writeCollection } from '@/lib/markdown';
+import { parseMarkdown, serializeMarkdown, type Item } from '@/lib/markdown';
+import { collectionPath, getGitHubClient, json, route } from '@/lib/repo';
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST = route(async ({ request, locals }) => {
   const { fromCollection, toCollection, itemIndex } = await request.json();
-
   if (!fromCollection || !toCollection || itemIndex === undefined) {
     return new Response('fromCollection, toCollection, and itemIndex required', { status: 400 });
   }
 
-  try {
-    const fromData = await readCollection(fromCollection);
-    const toData = await readCollection(toCollection);
+  const github = getGitHubClient(locals);
+  const fromFile = await github.readFile(collectionPath(fromCollection));
+  const toFile = await github.readFile(collectionPath(toCollection));
+  const fromData = parseMarkdown(fromFile.content);
+  const toData = parseMarkdown(toFile.content);
 
-    const item = fromData.items[itemIndex];
-    if (!item) return new Response('Item not found', { status: 404 });
+  const item = fromData.items[itemIndex];
+  if (!item) return new Response('Item not found', { status: 404 });
 
-    fromData.items.splice(itemIndex, 1);
-    toData.items.push(item);
-
-    await writeCollection(fromCollection, fromData);
-    await writeCollection(toCollection, toData);
-
-    return new Response(JSON.stringify({ ok: true }), {
-      headers: { 'Content-Type': 'application/json' },
-    });
-  } catch (e: any) {
-    return new Response(e.message, { status: 500 });
+  let moved: Item = item;
+  if (item.filename && !item.url) {
+    const base = import.meta.env.PUBLIC_IMAGE_BASE_URL || '/images';
+    moved = { ...item, url: `${base}/collections/${fromCollection}/${item.filename}`, filename: undefined };
   }
-};
+
+  fromData.items.splice(itemIndex, 1);
+  toData.items.push(moved);
+
+  await github.writeFile(
+    collectionPath(fromCollection),
+    serializeMarkdown(fromData),
+    `Move item from ${fromCollection} to ${toCollection}`,
+    fromFile.sha,
+  );
+  await github.writeFile(
+    collectionPath(toCollection),
+    serializeMarkdown(toData),
+    `Move item into ${toCollection} from ${fromCollection}`,
+    toFile.sha,
+  );
+
+  return json({ ok: true });
+});

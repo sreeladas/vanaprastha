@@ -1,61 +1,56 @@
-import type { APIRoute } from 'astro';
-import { unlink } from 'node:fs/promises';
-import { readCollection, writeCollection, collectionPath, type CollectionData } from '@/lib/markdown';
+import { getCollection } from 'astro:content';
+import { parseMarkdown, serializeMarkdown } from '@/lib/markdown';
+import { collectionPath, getGitHubClient, json, route } from '@/lib/repo';
 
-export const GET: APIRoute = async ({ params }) => {
+export const GET = route(async ({ params }) => {
   const { slug } = params;
   if (!slug) return new Response('Missing slug', { status: 400 });
 
-  try {
-    const data = await readCollection(slug);
-    return new Response(JSON.stringify({ slug, ...data }), {
-      headers: { 'Content-Type': 'application/json' },
-    });
-  } catch {
-    return new Response('Not found', { status: 404 });
-  }
-};
+  const all = await getCollection('collections');
+  const entry = all.find((c) => c.id === slug);
+  if (!entry) return new Response('Not found', { status: 404 });
 
-export const PUT: APIRoute = async ({ params, request }) => {
+  return json({
+    slug,
+    title: entry.data.title,
+    order: entry.data.order,
+    heroImage: entry.data.heroImage,
+    heroFocus: entry.data.heroFocus,
+    pdfPage: entry.data.pdfPage,
+    items: entry.data.items ?? [],
+    body: entry.body ?? '',
+  });
+});
+
+export const PUT = route(async ({ params, request, locals }) => {
   const { slug } = params;
   if (!slug) return new Response('Missing slug', { status: 400 });
 
-  try {
-    const body = await request.json();
+  const body = await request.json();
+  const github = getGitHubClient(locals);
+  const file = await github.readFile(collectionPath(slug));
+  const existing = parseMarkdown(file.content);
 
-    let existing: CollectionData = { title: '', order: 0, items: [], body: '' };
-    try {
-      existing = await readCollection(slug);
-    } catch {}
+  const updated = {
+    title: body.title ?? existing.title,
+    order: body.order ?? existing.order,
+    heroImage: body.heroImage ?? existing.heroImage,
+    heroFocus: body.heroFocus ?? existing.heroFocus,
+    pdfPage: body.pdfPage ?? existing.pdfPage,
+    items: body.items ?? existing.items,
+    body: body.blurb ?? existing.body,
+  };
 
-    await writeCollection(slug, {
-      title: body.title ?? existing.title,
-      order: body.order ?? existing.order,
-      heroImage: body.heroImage ?? existing.heroImage,
-      heroFocus: body.heroFocus ?? existing.heroFocus,
-      pdfPage: body.pdfPage ?? existing.pdfPage,
-      items: body.items ?? existing.items,
-      body: body.blurb ?? existing.body,
-    });
+  await github.writeFile(collectionPath(slug), serializeMarkdown(updated), `Update collection: ${slug}`, file.sha);
+  return json({ ok: true });
+});
 
-    return new Response(JSON.stringify({ ok: true }), {
-      headers: { 'Content-Type': 'application/json' },
-    });
-  } catch (e: any) {
-    return new Response(e.message, { status: 500 });
-  }
-};
-
-export const DELETE: APIRoute = async ({ params }) => {
+export const DELETE = route(async ({ params, locals }) => {
   const { slug } = params;
   if (!slug) return new Response('Missing slug', { status: 400 });
 
-  try {
-    await unlink(collectionPath(slug));
-    return new Response(JSON.stringify({ ok: true }), {
-      headers: { 'Content-Type': 'application/json' },
-    });
-  } catch {
-    return new Response('Not found', { status: 404 });
-  }
-};
+  const github = getGitHubClient(locals);
+  const file = await github.readFile(collectionPath(slug));
+  await github.deleteFile(collectionPath(slug), `Delete collection: ${slug}`, file.sha);
+  return json({ ok: true });
+});

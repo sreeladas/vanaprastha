@@ -7,12 +7,15 @@ import { Badge } from '@/components/ui/badge';
 import { ArrowLeft, GripVertical, RotateCw, Trash2, Plus, Shuffle, ChevronLeft, ChevronRight, Crosshair, BookOpen } from 'lucide-react';
 import SiteHeader from './SiteHeader';
 import SiteFooter from './SiteFooter';
+import RotatedImage from './RotatedImage';
 
 interface Item {
   filename?: string;
   url?: string;
   title?: string;
   caption?: string;
+  rotate?: number;
+  fp?: string;
 }
 
 interface CollectionSummary {
@@ -97,7 +100,6 @@ export default function AdminEditor() {
         const entries: PdfDesc[] = allBanks[slug] || [];
         setDescBank(entries);
       }
-      setShowBank(false);
     }
   }
 
@@ -126,7 +128,22 @@ export default function AdminEditor() {
     setBusy(false);
     if (res.ok) {
       flash('Saved');
-      loadCollections();
+      setCollections((cols) =>
+        cols.map((c) =>
+          c.slug === editing.slug
+            ? {
+                ...c,
+                title: editing.title,
+                order: editing.order,
+                heroImage: editing.heroImage,
+                itemCount: editing.items.length,
+                blurb: (editing.body || '').slice(0, 200),
+              }
+            : c,
+        ),
+      );
+    } else {
+      flash(await res.text());
     }
   }
 
@@ -136,7 +153,9 @@ export default function AdminEditor() {
     if (res.ok) {
       flash('Deleted');
       closeEditor();
-      loadCollections();
+      setCollections((cols) => cols.filter((c) => c.slug !== slug));
+    } else {
+      flash(await res.text());
     }
   }
 
@@ -149,10 +168,13 @@ export default function AdminEditor() {
     });
     if (res.ok) {
       flash('Created');
+      setCollections((cols) => [
+        ...cols,
+        { slug: newSlug, title: newTitle, order: cols.length + 1, heroImage: undefined, itemCount: 0, blurb: `${newTitle} collection.` },
+      ]);
       setNewSlug('');
       setNewTitle('');
       setView('list');
-      loadCollections();
     } else {
       flash(await res.text());
     }
@@ -194,13 +216,13 @@ export default function AdminEditor() {
     const [moved] = reordered.splice(from, 1);
     reordered.splice(to, 0, moved);
     setCollections(reordered);
-    await Promise.all(reordered.map((c, i) =>
-      fetch(`/api/collections/${c.slug}`, {
+    for (let i = 0; i < reordered.length; i++) {
+      await fetch(`/api/collections/${reordered[i].slug}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ order: i + 1 }),
-      })
-    ));
+      });
+    }
   }
 
   async function rotateImage(index: number, degrees: 90 | 180 | 270 = 90) {
@@ -215,7 +237,8 @@ export default function AdminEditor() {
     });
     setBusy(false);
     if (res.ok) {
-      setCacheBuster(Date.now());
+      const { rotate } = await res.json();
+      updateItem(index, { rotate });
       flash(`Rotated ${degrees}°`);
     } else {
       flash(await res.text());
@@ -236,8 +259,14 @@ export default function AdminEditor() {
       if (focusedIndex === index) setFocusedIndex(null);
       else if (focusedIndex !== null && focusedIndex > index) setFocusedIndex(focusedIndex - 1);
       updateEditing({ items });
+      setCollections((cols) =>
+        cols.map((c) => {
+          if (c.slug === editing.slug) return { ...c, itemCount: Math.max(0, c.itemCount - 1) };
+          if (c.slug === toCollection) return { ...c, itemCount: c.itemCount + 1 };
+          return c;
+        }),
+      );
       flash(`Moved to ${toCollection}`);
-      loadCollections();
     } else {
       flash(await res.text());
     }
@@ -253,7 +282,8 @@ export default function AdminEditor() {
       body: JSON.stringify({ collection: editing.slug }),
     });
     if (res.ok) {
-      await openEditor(editing.slug);
+      const { items } = await res.json();
+      if (items) updateEditing({ items });
       flash('Sorted by similarity');
     } else {
       flash(await res.text());
@@ -349,7 +379,7 @@ export default function AdminEditor() {
                 {descBank.length > 0 && (
                   <DescriptionBank
                     descriptions={descBank}
-                    usedTitles={new Set(editing.items.map(it => it.title).filter(Boolean))}
+                    usedTitles={new Set(editing.items.map(it => it.title).filter((t): t is string => Boolean(t)))}
                     onAssign={(desc) => assignDesc(desc, focusedIndex)}
                   />
                 )}
@@ -391,7 +421,7 @@ export default function AdminEditor() {
                     <div className="lg:sticky lg:top-4 lg:self-start">
                       <DescriptionBank
                         descriptions={descBank}
-                        usedTitles={new Set(editing.items.map(it => it.title).filter(Boolean))}
+                        usedTitles={new Set(editing.items.map(it => it.title).filter((t): t is string => Boolean(t)))}
                         onAssign={(desc) => {
                           if (selectedForDesc !== null) {
                             assignDesc(desc, selectedForDesc);
@@ -436,8 +466,8 @@ function ImageDetail({ item, index, total, src, otherCollections, onUpdate, onRo
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-6">
-        <div className="bg-muted rounded-lg overflow-hidden flex items-center justify-center min-h-[400px]">
-          <img src={src} alt={item.title || ''} className="max-w-full max-h-[70vh] object-contain" />
+        <div className="bg-muted rounded-lg overflow-hidden h-[70vh]">
+          <RotatedImage src={src} alt={item.title || ''} rotate={item.rotate} fit="contain" className="w-full h-full" />
         </div>
 
         <Card>
@@ -509,6 +539,9 @@ function CollectionDetails({ collection, onUpdate }: {
   const heroSrc = collection.heroImage
     ? `${imageBaseUrl}/collections/${collection.slug}/${collection.heroImage}`
     : null;
+  const heroRotate = collection.heroImage
+    ? collection.items.find((it) => it.filename === collection.heroImage)?.rotate
+    : undefined;
 
   const [fx, fy] = (collection.heroFocus || '50% 50%').split(' ').map((v) => parseInt(v));
 
@@ -550,11 +583,13 @@ function CollectionDetails({ collection, onUpdate }: {
                 className="relative h-48 rounded-lg overflow-hidden cursor-crosshair border border-input"
                 onClick={handleFocusClick}
               >
-                <img
+                <RotatedImage
                   src={heroSrc}
                   alt=""
-                  className="w-full h-full object-cover"
-                  style={{ objectPosition: collection.heroFocus || '50% 50%' }}
+                  rotate={heroRotate}
+                  fit="cover"
+                  className="w-full h-full"
+                  imgStyle={{ objectPosition: collection.heroFocus || '50% 50%' }}
                 />
                 <div
                   className="absolute w-6 h-6 -ml-3 -mt-3 rounded-full border-2 border-white shadow-md bg-white/30 pointer-events-none"
@@ -677,7 +712,7 @@ function ImageList({ collection, thumbSize, otherCollections, onThumbSizeChange,
                 <button onClick={() => onClickImage(i)}
                   className="w-full h-full rounded-md bg-muted overflow-hidden cursor-pointer border-0 p-0 block">
                   {(item.url || item.filename) && (
-                    <img src={imgSrc(item)} alt="" className="w-full h-full object-cover"
+                    <RotatedImage src={imgSrc(item)} alt="" rotate={item.rotate} fit="cover" className="w-full h-full"
                       onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
                   )}
                 </button>

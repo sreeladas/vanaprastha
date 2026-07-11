@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import RotatedImage from './RotatedImage'
 
 interface LightboxProps {
-  images: { src: string; title?: string; caption?: string }[]
+  images: { src: string; title?: string; caption?: string; rotate?: number }[]
   currentIndex: number
   onClose: () => void
   onNavigate: (index: number) => void
@@ -99,10 +100,13 @@ export default function Lightbox({ images, currentIndex, onClose, onNavigate }: 
         </button>
 
         <div className="flex-1 min-h-0 flex items-center justify-center">
-          <img
+          <RotatedImage
             src={image.src}
             alt={image.title || ''}
-            className="max-h-full max-w-full object-contain rounded-lg"
+            rotate={image.rotate}
+            fit="contain"
+            className="w-full h-full"
+            imgClassName="rounded-lg"
           />
         </div>
 

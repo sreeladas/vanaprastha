@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import Lightbox from './Lightbox';
+import RotatedImage from './RotatedImage';
 
 export interface GalleryItem {
   filename?: string;
   url?: string;
   title?: string;
   caption?: string;
+  rotate?: number;
+  fp?: string;
 }
 
 interface GalleryProps {
@@ -33,6 +36,7 @@ export default function Gallery({ items, collectionSlug, imageBaseUrl }: Gallery
     src: resolveImageSrc(item, collectionSlug, imageBaseUrl),
     title: cleanText(item.title),
     caption: cleanText(item.caption),
+    rotate: item.rotate,
   }));
 
   if (items.length === 0) {
@@ -52,10 +56,13 @@ export default function Gallery({ items, collectionSlug, imageBaseUrl }: Gallery
             onClick={() => setLightboxIndex(i)}
             className="group aspect-square bg-warmgray-100 rounded overflow-hidden cursor-pointer border-0 p-0"
           >
-            <img
+            <RotatedImage
               src={images[i].src}
               alt={item.title || item.filename || ''}
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+              rotate={item.rotate}
+              fit="cover"
+              className="w-full h-full"
+              imgClassName="group-hover:scale-105 transition-transform duration-300 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
               loading="lazy"
             />
           </button>
