@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .astro/
+.wrangler/
 .images-staging/
 public/images/collections
 .DS_Store

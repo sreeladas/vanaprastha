@@ -1,0 +1,12 @@
+name = "vanaprastha"
+main = "@astrojs/cloudflare/entrypoints/server"
+compatibility_date = "2026-07-11"
+compatibility_flags = ["nodejs_compat"]
+
+routes = [
+  { pattern = "vanaprastha.info/*", zone_name = "vanaprastha.info" }
+]
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
