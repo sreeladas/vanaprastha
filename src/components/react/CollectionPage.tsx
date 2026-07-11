@@ -3,6 +3,7 @@ import { marked } from 'marked';
 import SiteHeader from './SiteHeader';
 import SiteFooter from './SiteFooter';
 import Gallery from './Gallery';
+import RotatedImage from './RotatedImage';
 
 interface CollectionItem {
   filename: string;
@@ -24,6 +25,7 @@ interface CollectionPageProps {
 
 export default function CollectionPage({ title, blurb, heroImage, heroFocus, items, slug, imageBaseUrl }: CollectionPageProps) {
   const heroSrc = heroImage ? `${imageBaseUrl}/collections/${slug}/${heroImage}` : undefined;
+  const heroRotate = heroImage ? items.find((it) => it.filename === heroImage)?.rotate : undefined;
   const blurbHtml = useMemo(() => marked.parse(blurb, { async: false }) as string, [blurb]);
 
   return (
@@ -33,7 +35,14 @@ export default function CollectionPage({ title, blurb, heroImage, heroFocus, ite
       <main className="flex-1">
         {heroSrc && (
           <div className="relative h-64 md:h-96 overflow-hidden">
-            <img src={heroSrc} alt={title} className="w-full h-full object-cover" style={{ objectPosition: heroFocus || '50% 50%' }} />
+            <RotatedImage
+              src={heroSrc}
+              alt={title}
+              rotate={heroRotate}
+              fit="cover"
+              className="w-full h-full"
+              imgStyle={{ objectPosition: heroFocus || '50% 50%' }}
+            />
             <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
             <div className="absolute bottom-0 left-0 right-0 max-w-5xl mx-auto px-6 pb-6 md:pb-10">
               <h1 className="text-3xl md:text-5xl font-serif font-bold text-white">{title}</h1>

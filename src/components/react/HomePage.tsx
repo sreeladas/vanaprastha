@@ -8,6 +8,7 @@ interface CollectionSummary {
   blurb: string
   heroImage?: string
   heroFocus?: string
+  heroRotate?: number
 }
 
 interface HomePageProps {
@@ -44,6 +45,7 @@ export default function HomePage({ collections, imageBaseUrl }: HomePageProps) {
                 blurb={c.blurb}
                 heroImage={c.heroImage}
                 heroFocus={c.heroFocus}
+                heroRotate={c.heroRotate}
                 imageBaseUrl={imageBaseUrl}
               />
             ))}

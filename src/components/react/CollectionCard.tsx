@@ -1,13 +1,16 @@
+import RotatedImage from './RotatedImage';
+
 interface CollectionCardProps {
   slug: string;
   title: string;
   blurb: string;
   heroImage?: string;
   heroFocus?: string;
+  heroRotate?: number;
   imageBaseUrl: string;
 }
 
-export default function CollectionCard({ slug, title, blurb, heroImage, heroFocus, imageBaseUrl }: CollectionCardProps) {
+export default function CollectionCard({ slug, title, blurb, heroImage, heroFocus, heroRotate, imageBaseUrl }: CollectionCardProps) {
   const imgSrc = heroImage ? `${imageBaseUrl}/collections/${slug}/${heroImage}` : undefined;
 
   return (
@@ -17,11 +20,14 @@ export default function CollectionCard({ slug, title, blurb, heroImage, heroFocu
     >
       <div className="aspect-[4/3] bg-warmgray-100 overflow-hidden">
         {imgSrc ? (
-          <img
+          <RotatedImage
             src={imgSrc}
             alt={title}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
-            style={{ objectPosition: heroFocus || '50% 50%' }}
+            rotate={heroRotate}
+            fit="cover"
+            className="w-full h-full"
+            imgClassName="group-hover:scale-105 transition-transform duration-500 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+            imgStyle={{ objectPosition: heroFocus || '50% 50%' }}
             loading="lazy"
           />
         ) : (
