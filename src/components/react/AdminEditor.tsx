@@ -44,6 +44,7 @@ interface PdfDesc {
 type View = 'list' | 'edit' | 'create';
 type ThumbSize = 'sm' | 'md' | 'lg';
 const THUMB_PX: Record<ThumbSize, number> = { sm: 64, md: 128, lg: 256 };
+const imageBaseUrl = import.meta.env.PUBLIC_IMAGE_BASE_URL || '/images';
 
 export default function AdminEditor() {
   const [view, setView] = useState<View>('list');
@@ -277,7 +278,7 @@ export default function AdminEditor() {
 
   function imgSrc(item: Item): string {
     if (item.url) return item.url;
-    return `/images/collections/${editing?.slug}/${item.filename}?t=${cacheBuster}`;
+    return `${imageBaseUrl}/collections/${editing?.slug}/${item.filename}?t=${cacheBuster}`;
   }
 
   function assignDesc(desc: PdfDesc, index: number) {
@@ -506,7 +507,7 @@ function CollectionDetails({ collection, onUpdate }: {
   onUpdate: (patch: Partial<CollectionFull>) => void;
 }) {
   const heroSrc = collection.heroImage
-    ? `/images/collections/${collection.slug}/${collection.heroImage}`
+    ? `${imageBaseUrl}/collections/${collection.slug}/${collection.heroImage}`
     : null;
 
   const [fx, fy] = (collection.heroFocus || '50% 50%').split(' ').map((v) => parseInt(v));
