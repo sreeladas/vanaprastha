@@ -16,6 +16,8 @@ const collectionsSchema = defineCollection({
           url: z.string().optional(),
           title: z.string().optional(),
           caption: z.string().optional(),
+          rotate: z.number().optional(),
+          fp: z.string().optional(),
         }),
       )
       .default([]),

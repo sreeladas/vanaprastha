@@ -13,6 +13,8 @@ interface Item {
   url?: string;
   title?: string;
   caption?: string;
+  rotate?: number;
+  fp?: string;
 }
 
 interface CollectionSummary {
@@ -97,7 +99,6 @@ export default function AdminEditor() {
         const entries: PdfDesc[] = allBanks[slug] || [];
         setDescBank(entries);
       }
-      setShowBank(false);
     }
   }
 

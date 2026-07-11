@@ -6,6 +6,8 @@ export interface GalleryItem {
   url?: string;
   title?: string;
   caption?: string;
+  rotate?: number;
+  fp?: string;
 }
 
 interface GalleryProps {

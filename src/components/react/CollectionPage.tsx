@@ -8,6 +8,8 @@ interface CollectionItem {
   filename: string;
   title?: string;
   caption?: string;
+  rotate?: number;
+  fp?: string;
 }
 
 interface CollectionPageProps {

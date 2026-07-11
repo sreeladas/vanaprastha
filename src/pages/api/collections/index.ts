@@ -1,62 +1,37 @@
-import type { APIRoute } from 'astro';
-import { readdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { getCollection } from 'astro:content';
+import { serializeMarkdown } from '@/lib/markdown';
+import { collectionPath, getGitHubClient, json, route } from '@/lib/repo';
 
-const CONTENT_DIR = join(process.cwd(), 'src', 'content', 'collections');
+export const GET = route(async () => {
+  const all = await getCollection('collections');
+  const summaries = all
+    .map((c) => ({
+      slug: c.id,
+      title: c.data.title,
+      order: c.data.order,
+      heroImage: c.data.heroImage,
+      itemCount: c.data.items?.length ?? 0,
+      blurb: (c.body ?? '').slice(0, 200),
+    }))
+    .sort((a, b) => a.order - b.order);
+  return json(summaries);
+});
 
-export const GET: APIRoute = async () => {
-  const files = await readdir(CONTENT_DIR);
-  const collections = [];
-
-  for (const file of files.filter((f) => f.endsWith('.md'))) {
-    const slug = file.replace('.md', '');
-    const raw = await readFile(join(CONTENT_DIR, file), 'utf-8');
-    const fmEnd = raw.indexOf('---', 3);
-    const fm = raw.slice(4, fmEnd).trim();
-    const body = raw.slice(fmEnd + 3).trim();
-
-    const title = fm.match(/^title:\s*"?(.+?)"?\s*$/m)?.[1] || slug;
-    const order = Number(fm.match(/^order:\s*(\d+)/m)?.[1] || 0);
-    const heroImage = fm.match(/^heroImage:\s*"?(.+?)"?\s*$/m)?.[1];
-    const itemCount = (fm.match(/^\s+-\s+filename:|^\s+-\s+url:/gm) || []).length;
-
-    collections.push({ slug, title, order, heroImage, itemCount, blurb: body.slice(0, 200) });
-  }
-
-  collections.sort((a, b) => a.order - b.order);
-
-  return new Response(JSON.stringify(collections), {
-    headers: { 'Content-Type': 'application/json' },
-  });
-};
-
-export const POST: APIRoute = async ({ request }) => {
+export const POST = route(async ({ request, locals }) => {
   const { slug, title } = await request.json();
   if (!slug || !title) {
     return new Response('slug and title required', { status: 400 });
   }
-
   if (!/^[a-z0-9-]+$/.test(slug)) {
     return new Response('slug must be lowercase alphanumeric with dashes', { status: 400 });
   }
 
-  const filePath = join(CONTENT_DIR, `${slug}.md`);
-  const files = await readdir(CONTENT_DIR);
-  const maxOrder = files.length;
+  const all = await getCollection('collections');
+  const order = all.length + 1;
+  const content = serializeMarkdown({ title, order, items: [], body: `${title} collection.` });
 
-  const content = `---
-title: "${title}"
-order: ${maxOrder + 1}
-items: []
----
+  const github = getGitHubClient(locals);
+  await github.writeFile(collectionPath(slug), content, `Create collection: ${slug}`);
 
-${title} collection.
-`;
-
-  await writeFile(filePath, content, 'utf-8');
-
-  return new Response(JSON.stringify({ ok: true, slug }), {
-    headers: { 'Content-Type': 'application/json' },
-    status: 201,
-  });
-};
+  return json({ ok: true, slug }, 201);
+});

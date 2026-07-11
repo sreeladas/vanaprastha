@@ -1,16 +1,11 @@
-import type { APIRoute } from 'astro';
-import { join } from 'node:path';
-import sharp from 'sharp';
-import { readCollection, writeCollection } from '@/lib/markdown';
+import { parseMarkdown, serializeMarkdown } from '@/lib/markdown';
+import { collectionPath, getGitHubClient, json, route } from '@/lib/repo';
 
-const STAGING_DIR = join(process.cwd(), '.images-staging', 'collections');
-
-async function fingerprint(filePath: string): Promise<Uint8Array> {
-  return sharp(filePath)
-    .resize(8, 8, { fit: 'fill' })
-    .removeAlpha()
-    .raw()
-    .toBuffer();
+function fpBytes(b64: string): Uint8Array {
+  const binary = atob(b64.replace(/\s/g, ''));
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
 }
 
 function distance(a: Uint8Array, b: Uint8Array): number {
@@ -21,66 +16,63 @@ function distance(a: Uint8Array, b: Uint8Array): number {
   return d;
 }
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST = route(async ({ request, locals }) => {
   const { collection } = await request.json();
   if (!collection) return new Response('collection required', { status: 400 });
 
-  try {
-    const data = await readCollection(collection);
-    const items = data.items;
+  const github = getGitHubClient(locals);
+  const file = await github.readFile(collectionPath(collection));
+  const data = parseMarkdown(file.content);
+  const items = data.items;
 
-    if (items.length < 2) {
-      return new Response(JSON.stringify({ ok: true, order: items.map((_: any, i: number) => i) }), {
-        headers: { 'Content-Type': 'application/json' },
-      });
+  if (items.length < 2) {
+    return json({ ok: true, order: items.map((_, i) => i), items });
+  }
+
+  const withFp: number[] = [];
+  const withoutFp: number[] = [];
+  const prints: Record<number, Uint8Array> = {};
+  items.forEach((item, i) => {
+    if (item.fp) {
+      withFp.push(i);
+      prints[i] = fpBytes(item.fp);
+    } else {
+      withoutFp.push(i);
     }
+  });
 
-    const prints: (Uint8Array | null)[] = await Promise.all(
-      items.map(async (item) => {
-        if (!item.filename) return null;
-        try {
-          return await fingerprint(join(STAGING_DIR, collection, item.filename));
-        } catch {
-          return null;
-        }
-      }),
-    );
-
-    const visited = new Set<number>();
-    const order: number[] = [0];
-    visited.add(0);
-
-    for (let step = 1; step < items.length; step++) {
-      const last = order[order.length - 1];
-      const lastPrint = prints[last];
-      let bestIdx = -1;
+  const sorted: number[] = [];
+  if (withFp.length > 0) {
+    const remaining = new Set(withFp);
+    let current = withFp[0];
+    remaining.delete(current);
+    sorted.push(current);
+    while (remaining.size > 0) {
+      const lastPrint = prints[current];
+      let best = -1;
       let bestDist = Infinity;
-
-      for (let j = 0; j < items.length; j++) {
-        if (visited.has(j)) continue;
-        if (!lastPrint || !prints[j]) {
-          if (bestIdx === -1) bestIdx = j;
-          continue;
-        }
-        const d = distance(lastPrint, prints[j]!);
+      for (const j of remaining) {
+        const d = distance(lastPrint, prints[j]);
         if (d < bestDist) {
           bestDist = d;
-          bestIdx = j;
+          best = j;
         }
       }
-
-      if (bestIdx === -1) break;
-      order.push(bestIdx);
-      visited.add(bestIdx);
+      current = best;
+      remaining.delete(best);
+      sorted.push(best);
     }
-
-    data.items = order.map((i) => items[i]);
-    await writeCollection(collection, data);
-
-    return new Response(JSON.stringify({ ok: true, order }), {
-      headers: { 'Content-Type': 'application/json' },
-    });
-  } catch (e: any) {
-    return new Response(e.message, { status: 500 });
   }
-};
+
+  const order = [...sorted, ...withoutFp];
+  data.items = order.map((i) => items[i]);
+
+  await github.writeFile(
+    collectionPath(collection),
+    serializeMarkdown(data),
+    `Sort ${collection} by similarity`,
+    file.sha,
+  );
+
+  return json({ ok: true, order, items: data.items });
+});
