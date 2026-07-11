@@ -127,7 +127,22 @@ export default function AdminEditor() {
     setBusy(false);
     if (res.ok) {
       flash('Saved');
-      loadCollections();
+      setCollections((cols) =>
+        cols.map((c) =>
+          c.slug === editing.slug
+            ? {
+                ...c,
+                title: editing.title,
+                order: editing.order,
+                heroImage: editing.heroImage,
+                itemCount: editing.items.length,
+                blurb: (editing.body || '').slice(0, 200),
+              }
+            : c,
+        ),
+      );
+    } else {
+      flash(await res.text());
     }
   }
 
@@ -137,7 +152,9 @@ export default function AdminEditor() {
     if (res.ok) {
       flash('Deleted');
       closeEditor();
-      loadCollections();
+      setCollections((cols) => cols.filter((c) => c.slug !== slug));
+    } else {
+      flash(await res.text());
     }
   }
 
@@ -150,10 +167,13 @@ export default function AdminEditor() {
     });
     if (res.ok) {
       flash('Created');
+      setCollections((cols) => [
+        ...cols,
+        { slug: newSlug, title: newTitle, order: cols.length + 1, heroImage: undefined, itemCount: 0, blurb: `${newTitle} collection.` },
+      ]);
       setNewSlug('');
       setNewTitle('');
       setView('list');
-      loadCollections();
     } else {
       flash(await res.text());
     }
@@ -216,7 +236,8 @@ export default function AdminEditor() {
     });
     setBusy(false);
     if (res.ok) {
-      setCacheBuster(Date.now());
+      const { rotate } = await res.json();
+      updateItem(index, { rotate });
       flash(`Rotated ${degrees}°`);
     } else {
       flash(await res.text());
@@ -237,8 +258,14 @@ export default function AdminEditor() {
       if (focusedIndex === index) setFocusedIndex(null);
       else if (focusedIndex !== null && focusedIndex > index) setFocusedIndex(focusedIndex - 1);
       updateEditing({ items });
+      setCollections((cols) =>
+        cols.map((c) => {
+          if (c.slug === editing.slug) return { ...c, itemCount: Math.max(0, c.itemCount - 1) };
+          if (c.slug === toCollection) return { ...c, itemCount: c.itemCount + 1 };
+          return c;
+        }),
+      );
       flash(`Moved to ${toCollection}`);
-      loadCollections();
     } else {
       flash(await res.text());
     }
@@ -254,7 +281,8 @@ export default function AdminEditor() {
       body: JSON.stringify({ collection: editing.slug }),
     });
     if (res.ok) {
-      await openEditor(editing.slug);
+      const { items } = await res.json();
+      if (items) updateEditing({ items });
       flash('Sorted by similarity');
     } else {
       flash(await res.text());
@@ -350,7 +378,7 @@ export default function AdminEditor() {
                 {descBank.length > 0 && (
                   <DescriptionBank
                     descriptions={descBank}
-                    usedTitles={new Set(editing.items.map(it => it.title).filter(Boolean))}
+                    usedTitles={new Set(editing.items.map(it => it.title).filter((t): t is string => Boolean(t)))}
                     onAssign={(desc) => assignDesc(desc, focusedIndex)}
                   />
                 )}
@@ -392,7 +420,7 @@ export default function AdminEditor() {
                     <div className="lg:sticky lg:top-4 lg:self-start">
                       <DescriptionBank
                         descriptions={descBank}
-                        usedTitles={new Set(editing.items.map(it => it.title).filter(Boolean))}
+                        usedTitles={new Set(editing.items.map(it => it.title).filter((t): t is string => Boolean(t)))}
                         onAssign={(desc) => {
                           if (selectedForDesc !== null) {
                             assignDesc(desc, selectedForDesc);
